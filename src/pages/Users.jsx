@@ -1,73 +1,174 @@
 
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { useLocalStorage } from '../hooks/useLocalStorage.js';
-import Card from '../components/ui/Card.jsx';
-
-export const USERS = [
-  { id: 1, name: 'Aarav Sharma', email: 'aarav@example.com' },
-  { id: 2, name: 'Sita Thapa', email: 'sita@example.com' },
-  { id: 3, name: 'Ram Gurung', email: 'ram@example.com' },
-];
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { useUsers } from '../hooks/useUsers'
+import { useCreateUser } from '../hooks/useCreateUser'
+import { useUiStore } from '../store/ui'
 
 export default function Users() {
-  const [search, setSearch] = useLocalStorage('userSearch', '');
-  const [width, setWidth] = useState(window.innerWidth);
+  const [name, setName] = useState('')
+  const [email, setEmail] = useState('')
 
-  useEffect(() => {
-    const onResize = () => setWidth(window.innerWidth);
+  // Zustand UI state
+  const view = useUiStore((s) => s.view)
+  const search = useUiStore((s) => s.search)
+  const setView = useUiStore((s) => s.setView)
+  const setSearch = useUiStore((s) => s.setSearch)
 
-    window.addEventListener('resize', onResize);
+  // TanStack Query server state
+  const {
+    data: users,
+    isPending,
+    isError,
+    error,
+    refetch,
+    isFetching,
+  } = useUsers()
 
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
+  const createMutation = useCreateUser()
 
-  const filtered = USERS.filter((u) =>
-    u.name.toLowerCase().includes(search.toLowerCase())
-  );
+  function handleSubmit(e) {
+    e.preventDefault()
+
+    createMutation.mutate(
+      { name, email },
+      {
+        onSuccess: () => {
+          setName('')
+          setEmail('')
+        },
+      }
+    )
+  }
+
+  if (isPending) {
+    return <p role="status">Loading users...</p>
+  }
+
+  if (isError) {
+    return (
+      <div>
+        <p role="alert">Failed: {error.message}</p>
+        <button onClick={() => refetch()}>Retry</button>
+      </div>
+    )
+  }
+
+  // Search users
+  const filteredUsers = users.filter((user) =>
+    user.name.toLowerCase().includes(search.toLowerCase())
+  )
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold">Users</h1>
-        <p className="mt-2 text-muted">
-          Search and manage application users.
-        </p>
+    <div className="p-6">
+      <h1 className="text-2xl font-bold mb-4">Users</h1>
+
+      {/* Add User Form */}
+      <form
+        onSubmit={handleSubmit}
+        className="mb-8 p-4 border rounded-lg space-y-3"
+      >
+        <h2 className="text-xl font-semibold">Add User</h2>
+
+        <input
+          type="text"
+          placeholder="Enter name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          required
+          className="w-full border p-2 rounded"
+        />
+
+        <input
+          type="email"
+          placeholder="Enter email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          required
+          className="w-full border p-2 rounded"
+        />
+
+        <button
+          type="submit"
+          disabled={createMutation.isPending}
+          className="bg-blue-600 text-white px-4 py-2 rounded disabled:opacity-50"
+        >
+          {createMutation.isPending ? 'Adding...' : 'Add User'}
+        </button>
+
+        {createMutation.isError && (
+          <p role="alert" className="text-red-600">
+            Failed: {createMutation.error.message}
+          </p>
+        )}
+
+        {createMutation.isSuccess && (
+          <p className="text-green-600">
+            User added successfully!
+          </p>
+        )}
+      </form>
+
+      {/* Search and View Toggle */}
+      <div className="flex flex-wrap gap-3 mb-6">
+        <input
+          type="text"
+          placeholder="Search users by name..."
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="border p-2 rounded flex-1"
+        />
+
+        <button
+          onClick={() => setView('grid')}
+          className="border px-4 py-2 rounded"
+          aria-pressed={view === 'grid'}
+        >
+          Grid View
+        </button>
+
+        <button
+          onClick={() => setView('list')}
+          className="border px-4 py-2 rounded"
+          aria-pressed={view === 'list'}
+        >
+          List View
+        </button>
       </div>
 
-      <p className="text-sm text-muted">
-        Viewport width: {width}px
-      </p>
+      {isFetching && <small>Refreshing...</small>}
 
-      <input
-        type="search"
-        placeholder="Search users..."
-        aria-label="Search users"
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        className="w-full rounded-lg border border-line bg-surface px-4 py-3 text-fg outline-none focus-visible:ring-2 focus-visible:ring-primary sm:max-w-md"
-      />
-
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(16rem,1fr))] gap-6">
-        {filtered.map((u) => (
-          <Card key={u.id}>
-            <h2 className="text-xl font-semibold">{u.name}</h2>
-
-            <p className="mt-2 text-muted">{u.email}</p>
+      {/* Users Display */}
+      <div
+        className={
+          view === 'grid'
+            ? 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3'
+            : 'flex flex-col gap-3'
+        }
+      >
+        {filteredUsers.map((user) => (
+          <div
+            key={user.id}
+            className="border rounded-lg p-4 shadow-sm"
+          >
+            <h2 className="font-bold text-lg">{user.name}</h2>
+            <p>{user.email}</p>
+            <p>{user.phone}</p>
+            <p>{user.website}</p>
 
             <Link
-              to={`/users/${u.id}`}
-              className="mt-4 inline-block font-medium text-primary hover:underline"
+              to={`/users/${user.id}`}
+              className="text-blue-600 underline mt-2 inline-block"
             >
-              View Details →
+              View Details
             </Link>
-          </Card>
+          </div>
         ))}
       </div>
 
-      {filtered.length === 0 && (
-        <p className="text-muted">No users found.</p>
+      {filteredUsers.length === 0 && (
+        <p className="mt-4">No users found.</p>
       )}
     </div>
-  );
+  )
 }
