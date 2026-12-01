@@ -1,9 +1,12 @@
 
+import { useState } from 'react';
 import Card from '../components/ui/Card.jsx';
 import Button from '../components/ui/Button.jsx';
 import { Link } from 'react-router-dom';
 
 export default function Home() {
+  const [HelpModal, setHelpModal] = useState(null);
+
   const features = [
     {
       title: 'Manage Users',
@@ -18,6 +21,11 @@ export default function Home() {
       description: 'Move between pages using simple navigation.',
     },
   ];
+
+  async function openHelp() {
+    const module = await import('../components/HelpModal.jsx');
+    setHelpModal(() => module.default);
+  }
 
   return (
     <div className="space-y-12">
@@ -36,9 +44,15 @@ export default function Home() {
             A simple and responsive application built with React and Tailwind CSS.
           </p>
 
-          <Link to="/users">
-            <Button>View Users</Button>
-          </Link>
+          <div className="flex flex-wrap gap-3">
+            <Link to="/users">
+              <Button>View Users</Button>
+            </Link>
+
+            <Button onClick={openHelp}>
+              Help & Support
+            </Button>
+          </div>
         </div>
 
         <div className="text-8xl" aria-hidden="true">
@@ -69,6 +83,11 @@ export default function Home() {
           ))}
         </div>
       </section>
+
+      {/* Lazy-loaded Help Modal */}
+      {HelpModal && (
+        <HelpModal onClose={() => setHelpModal(null)} />
+      )}
     </div>
   );
 }
