@@ -55,9 +55,20 @@ export default function Home() {
           </div>
         </div>
 
-        <div className="text-8xl" aria-hidden="true">
-          📚
-        </div>
+        <img
+          src="https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=800&q=75&fm=webp"
+  srcSet="
+    https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=480&q=75&fm=webp 480w,
+    https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=800&q=75&fm=webp 800w,
+    https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=1200&q=75&fm=webp 1200w
+  "
+  sizes="(min-width: 64rem) 1024px, 100vw"
+  width="1200"
+  height="800"
+  fetchPriority="high"
+  alt="Developer workspace with laptop"
+  className="w-full max-w-xl rounded-xl object-cover"
+        />
       </section>
 
       {/* Features Section */}
@@ -75,7 +86,6 @@ export default function Home() {
               <h3 className="text-xl font-semibold">
                 {feature.title}
               </h3>
-
               <p className="mt-2 text-muted">
                 {feature.description}
               </p>

@@ -36,4 +36,9 @@ export default defineConfig({
       },
     },
   },
+    preview: {
+    headers: {
+      'Cache-Control': 'no-cache',
+    },
+  },
 });
