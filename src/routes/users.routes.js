@@ -1,30 +1,43 @@
 
 import { Router } from 'express';
+import { requirePermission, requireRole } from '../middleware/authorize.js';
 import { validateBody } from '../middleware/validate-body.js';
 import { validateIdParam } from '../middleware/validate-id.js';
-import {
-  createUserSchema,
-  updateUserSchema
-} from '../validators/user.schema.js';
+import { changeRoleSchema } from '../validators/auth.schema.js';
+import { createUserSchema, updateUserSchema } from '../validators/user.schema.js';
 
-export function createUsersRouter(controller) {
+export function createUsersRouter({ usersController: c, authenticate }) {
   const router = Router();
 
+  router.use(authenticate); // Every /users route requires a valid access token.
   router.param('id', validateIdParam);
 
-  router.get('/', controller.list);
-  router.get('/:id', controller.getById);
+  router.get('/', requireRole('admin'), c.list);
+
   router.post(
     '/',
+    requireRole('admin'),
     validateBody(createUserSchema),
-    controller.create
+    c.create,
   );
+
+  router.get('/:id', requirePermission('users:read'), c.getById);
+
   router.patch(
     '/:id',
+    requirePermission('users:update'),
     validateBody(updateUserSchema, { partial: true }),
-    controller.update
+    c.update,
   );
-  router.delete('/:id', controller.remove);
+
+  router.patch(
+    '/:id/role',
+    requireRole('admin'),
+    validateBody(changeRoleSchema),
+    c.changeRole,
+  );
+
+  router.delete('/:id', requirePermission('users:delete'), c.remove);
 
   return router;
 }
