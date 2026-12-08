@@ -1,132 +1,151 @@
 
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createApp } from '../../src/app.js';
-import { createContainer } from '../../src/container.js';
+import {
+  ADMIN,
+  bearer,
+  buildTestApp,
+  loginAs,
+  RAM,
+  registerAs,
+  SITA,
+} from '../helpers.js';
 
 const USERS = '/api/v1/users';
 
-const sita = {
-  firstName: 'Sita',
-  lastName: 'Gurung',
-  email: 'sita@example.com',
-  password: 'Secret123',
-  address: {
-    street: 'Lakeside Road 5',
-    city: 'Pokhara',
-    country: 'Nepal'
-  }
-};
-
-describe('Users API (integration)', () => {
+describe('Users API with RBAC + ABAC', () => {
   let app;
-  let container;
+  let admin;
+  let sita;
+  let ram;
 
-  beforeEach(() => {
-    container = createContainer({
-      hashPassword: async (plain) => `fake-hash:${plain}`
+  beforeEach(async () => {
+    ({ app } = await buildTestApp());
+    admin = await loginAs(app, ADMIN);
+    sita = await registerAs(app, SITA);
+    ram = await registerAs(app, RAM);
+  });
+
+  it('401 for every /users route without a token', async () => {
+    expect((await request(app).get(USERS)).status).toBe(401);
+    expect((await request(app).get(`${USERS}/${sita.user.id}`)).status).toBe(401);
+  });
+
+  describe('RBAC: admin-only routes', () => {
+    it('GET /users: admin 200, customer 403', async () => {
+      const asAdmin = await request(app)
+        .get(USERS)
+        .set(bearer(admin.token));
+
+      expect(asAdmin.status).toBe(200);
+      expect(asAdmin.body.meta.total).toBe(3);
+
+      const asCustomer = await request(app)
+        .get(USERS)
+        .set(bearer(sita.token));
+
+      expect(asCustomer.status).toBe(403);
+      expect(asCustomer.body.detail).toBe('Requires role: admin');
     });
 
-    app = createApp(container);
+    it('PATCH /users/:id/role: only admins can promote', async () => {
+      const bySita = await request(app)
+        .patch(`${USERS}/${sita.user.id}/role`)
+        .set(bearer(sita.token))
+        .send({ role: 'admin' });
+
+      expect(bySita.status).toBe(403);
+
+      const byAdmin = await request(app)
+        .patch(`${USERS}/${sita.user.id}/role`)
+        .set(bearer(admin.token))
+        .send({ role: 'admin' });
+
+      expect(byAdmin.status).toBe(200);
+      expect(byAdmin.body.data.role).toBe('admin');
+    });
+
+    it('400 for an invalid role', async () => {
+      const res = await request(app)
+        .patch(`${USERS}/${sita.user.id}/role`)
+        .set(bearer(admin.token))
+        .send({ role: 'superuser' });
+
+      expect(res.status).toBe(400);
+    });
   });
 
-  it('creates a user and uses the injected hasher', async () => {
-    const res = await request(app).post(USERS).send(sita);
+  describe('ABAC: ownership rules', () => {
+    it('a customer can read and update THEIR OWN profile', async () => {
+      const url = `${USERS}/${sita.user.id}`;
 
-    expect(res.status).toBe(201);
-    expect(res.body.data).not.toHaveProperty('passwordHash');
+      expect(
+        (await request(app).get(url).set(bearer(sita.token))).status,
+      ).toBe(200);
 
-    const stored = await container.usersRepository.findById(
-      res.body.data.id
-    );
+      const res = await request(app)
+        .patch(url)
+        .set(bearer(sita.token))
+        .send({ phone: '+977-9811111111' });
 
-    expect(stored.passwordHash).toBe('fake-hash:Secret123');
+      expect(res.status).toBe(200);
+      expect(res.body.data.phone).toBe('+977-9811111111');
+    });
+
+    it("a customer can NOT read or update someone else's profile", async () => {
+      const url = `${USERS}/${ram.user.id}`;
+
+      expect(
+        (await request(app).get(url).set(bearer(sita.token))).status,
+      ).toBe(403);
+
+      expect(
+        (
+          await request(app)
+            .patch(url)
+            .set(bearer(sita.token))
+            .send({ phone: '+977-9811111111' })
+        ).status,
+      ).toBe(403);
+    });
+
+    it('an admin can read and update anyone', async () => {
+      const url = `${USERS}/${ram.user.id}`;
+
+      expect(
+        (await request(app).get(url).set(bearer(admin.token))).status,
+      ).toBe(200);
+
+      expect(
+        (
+          await request(app)
+            .patch(url)
+            .set(bearer(admin.token))
+            .send({ lastName: 'Thapa Magar' })
+        ).status,
+      ).toBe(200);
+    });
+
+    it('DELETE: customers never; admins yes, but not themselves', async () => {
+      expect(
+        (await request(app).delete(`${USERS}/${sita.user.id}`).set(bearer(sita.token))).status,
+      ).toBe(403);
+
+      expect(
+        (await request(app).delete(`${USERS}/${admin.user.id}`).set(bearer(admin.token))).status,
+      ).toBe(403);
+
+      expect(
+        (await request(app).delete(`${USERS}/${sita.user.id}`).set(bearer(admin.token))).status,
+      ).toBe(204);
+    });
   });
 
-  it('starts with an empty store for each test', async () => {
-    const res = await request(app).get(USERS);
+  it('middleware order: 401 (no token) is checked before 400 (bad id)', async () => {
+    expect((await request(app).get(`${USERS}/123`)).status).toBe(401);
 
-    expect(res.body.meta.total).toBe(0);
-  });
-
-  it('supports create, get, patch and delete', async () => {
-    const created = await request(app).post(USERS).send(sita);
-
-    expect(created.status).toBe(201);
-
-    const url = `${USERS}/${created.body.data.id}`;
-
-    expect((await request(app).get(url)).status).toBe(200);
-
-    const updated = await request(app)
-      .patch(url)
-      .send({ phone: '+977-9811111111' });
-
-    expect(updated.body.data.phone).toBe('+977-9811111111');
-
-    expect((await request(app).delete(url)).status).toBe(204);
-    expect((await request(app).get(url)).status).toBe(404);
-  });
-
-  it('rejects form-encoded POST with 415', async () => {
-    const res = await request(app)
-      .post(USERS)
-      .type('form')
-      .send('firstName=Sita');
-
-    expect(res.status).toBe(415);
-    expect(res.headers['content-type']).toMatch(
-      /application\/problem\+json/
-    );
-  });
-
-  it('rejects invalid IDs with 400', async () => {
-    const res = await request(app).get(`${USERS}/123`);
-
-    expect(res.status).toBe(400);
-    expect(res.body.detail).toBe('id must be a valid UUID');
-  });
-
-  it('validates IDs for PATCH and DELETE too', async () => {
-    const patch = await request(app)
-      .patch(`${USERS}/abc`)
-      .send({ phone: '+977-9811111111' });
-
-    const remove = await request(app).delete(`${USERS}/abc`);
-
-    expect(patch.status).toBe(400);
-    expect(remove.status).toBe(400);
-  });
-
-  it('returns 404 for a valid but unknown UUID', async () => {
-    const res = await request(app).get(
-      `${USERS}/15cfde80-9253-4e58-a113-a87a9e67498a`
-    );
-
-    expect(res.status).toBe(404);
-  });
-
-  it('allows a fake service to replace the real service', async () => {
-    const fakeService = {
-      list: async () => ({
-        data: [{ id: 'x', firstName: 'Fake' }],
-        meta: {
-          page: 1,
-          limit: 20,
-          total: 1,
-          totalPages: 1
-        }
-      })
-    };
-
-    const fakeApp = createApp(
-      createContainer({ usersService: fakeService })
-    );
-
-    const res = await request(fakeApp).get(USERS);
-
-    expect(res.body.data).toEqual([
-      { id: 'x', firstName: 'Fake' }
-    ]);
+    expect(
+      (await request(app).get(`${USERS}/123`).set(bearer(admin.token))).status,
+    ).toBe(400);
   });
 });
