@@ -5,8 +5,17 @@ import { validateBody } from '../middleware/validate-body.js';
 import { validateIdParam } from '../middleware/validate-id.js';
 import { changeRoleSchema } from '../validators/auth.schema.js';
 import { createUserSchema, updateUserSchema } from '../validators/user.schema.js';
+import {
+  completeUploadSchema,
+  presignSchema,
+} from '../validators/upload.schema.js';
 
-export function createUsersRouter({ usersController: c, authenticate }) {
+export function createUsersRouter({
+  usersController: c,
+  avatarController: a,
+  authenticate,
+  avatarUpload,
+}) {
   const router = Router();
 
   router.use(authenticate); // Every /users route requires a valid access token.
@@ -38,6 +47,34 @@ export function createUsersRouter({ usersController: c, authenticate }) {
   );
 
   router.delete('/:id', requirePermission('users:delete'), c.remove);
+ 
+    // Avatar routes (Assignment 2.4)
+  router.post(
+    '/:id/avatar',
+    requirePermission('users:update'),
+    avatarUpload,
+    a.upload,
+  );
 
+  router.delete(
+    '/:id/avatar',
+    requirePermission('users:update'),
+    a.remove,
+  );
+
+  router.post(
+    '/:id/avatar/presign',
+    requirePermission('users:update'),
+    validateBody(presignSchema),
+    a.presign,
+  );
+
+  router.post(
+    '/:id/avatar/complete',
+    requirePermission('users:update'),
+    validateBody(completeUploadSchema),
+    a.complete,
+  );
+  
   return router;
 }
