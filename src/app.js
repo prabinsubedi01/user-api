@@ -23,6 +23,21 @@ export function createApp(container) {
   app.use(express.json({ limit: config.bodyLimit }));
   app.use(cookieParser());
 
+    // Serve uploaded images from local storage.
+  if (container.uploads.driver === 'local') {
+    app.use(
+      '/uploads',
+      express.static(container.uploads.localDir, {
+        index: false,
+        dotfiles: 'deny',
+        immutable: true,
+        maxAge: '365d',
+        setHeaders: (res) =>
+          res.set('X-Content-Type-Options', 'nosniff'),
+      }),
+    );
+  }
+
   // 2. Routes
   app.get('/health', (req, res) => {
     res.json({

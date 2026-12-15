@@ -9,6 +9,23 @@ import { AuthService } from './services/auth.service.js';
 import { GithubOAuthClient } from './services/github-oauth.client.js';
 import { TokenService } from './services/token.service.js';
 import { UsersService } from './services/users.service.js';
+import { AvatarController } from './controllers/avatar.controller.js';
+import { createImageUpload } from './middleware/upload.js';
+import { AvatarService } from './services/avatar.service.js';
+import { ImageService } from './services/image.service.js';
+import { LocalDiskStorage } from './storage/local-disk.storage.js';
+import { S3Storage } from './storage/s3.storage.js';
+
+function createStorage(uploads) {
+  if (uploads.driver === 's3') {
+    return new S3Storage(config.s3);
+  }
+
+  return new LocalDiskStorage({
+    dir: uploads.localDir,
+    publicBaseUrl: uploads.publicBaseUrl,
+  });
+}
 
 // Composition root. overrides lets tests swap pieces.
 export function createContainer(overrides = {}) {
@@ -37,7 +54,29 @@ export function createContainer(overrides = {}) {
     { fetch: overrides.fetch },
   );
 
-  return {
+    const uploads = {
+    ...config.uploads,
+    ...overrides.uploads,
+  };
+
+  const storage = overrides.storage ?? createStorage(uploads);
+
+  const avatarService = new AvatarService(
+    usersService,
+    new ImageService(),
+    storage,
+    { maxBytes: uploads.maxBytes },
+  );
+
+  return {    
+    storage,
+    uploads,
+    avatarService,
+    avatarController: new AvatarController(avatarService),
+    avatarUpload: createImageUpload({
+      fieldName: 'avatar',
+      maxBytes: uploads.maxBytes,
+    }),
     usersRepository,
     refreshTokensRepository,
     usersService,
