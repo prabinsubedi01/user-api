@@ -1,4 +1,3 @@
-
 import cookieParser from 'cookie-parser';
 import express from 'express';
 import { config } from './config/env.js';
@@ -16,14 +15,22 @@ export function createApp(container) {
   app.disable('x-powered-by');
   app.set('trust proxy', 'loopback');
 
-  // 1. App-level middleware
+  // App-level middleware
   app.use(requestId);
   if (!config.isTest) app.use(requestLogger);
+  app.use(container.securityHeaders);
+  app.use(container.corsPolicy);
+  app.use('/api', container.apiRateLimit);
   app.use(requireJson);
   app.use(express.json({ limit: config.bodyLimit }));
   app.use(cookieParser());
 
-    // Serve uploaded images from local storage.
+  // Routes
+  app.get('/health', (req, res) => {
+    res.json({ status: 'ok', uptimeSec: Math.round(process.uptime()) });
+  });
+
+  // Uploaded files
   if (container.uploads.driver === 'local') {
     app.use(
       '/uploads',
@@ -32,24 +39,14 @@ export function createApp(container) {
         dotfiles: 'deny',
         immutable: true,
         maxAge: '365d',
-        setHeaders: (res) =>
-          res.set('X-Content-Type-Options', 'nosniff'),
       }),
     );
   }
 
-  // 2. Routes
-  app.get('/health', (req, res) => {
-    res.json({
-      status: 'ok',
-      uptimeSec: Math.round(process.uptime()),
-    });
-  });
-
   app.use('/api/v1/auth', createAuthRouter(container));
   app.use('/api/v1/users', createUsersRouter(container));
 
-  // 3. Fallbacks
+  // Fallbacks
   app.use(notFoundHandler);
   app.use(errorHandler);
 

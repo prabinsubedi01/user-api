@@ -15,6 +15,7 @@ import { AvatarService } from './services/avatar.service.js';
 import { ImageService } from './services/image.service.js';
 import { LocalDiskStorage } from './storage/local-disk.storage.js';
 import { S3Storage } from './storage/s3.storage.js';
+import { apiRateLimit, authRateLimit, corsPolicy, securityHeaders, verifyOrigin } from './middleware/security.js';
 
 function createStorage(uploads) {
   if (uploads.driver === 's3') {
@@ -59,6 +60,8 @@ export function createContainer(overrides = {}) {
     ...overrides.uploads,
   };
 
+const security = { ...config.security, ...overrides.security };
+
   const storage = overrides.storage ?? createStorage(uploads);
 
   const avatarService = new AvatarService(
@@ -90,5 +93,12 @@ export function createContainer(overrides = {}) {
       usersService,
       githubClient,
     ),
+
+security,
+securityHeaders: securityHeaders(),
+corsPolicy: corsPolicy(security.corsOrigins),
+verifyOrigin: verifyOrigin(security.corsOrigins),
+apiRateLimit: apiRateLimit(security.apiRateLimit),
+authRateLimit: authRateLimit(security.authRateLimit),
   };
 }

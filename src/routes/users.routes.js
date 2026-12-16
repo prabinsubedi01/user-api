@@ -32,12 +32,7 @@ export function createUsersRouter({
 
   router.get('/:id', requirePermission('users:read'), c.getById);
 
-  router.patch(
-    '/:id',
-    requirePermission('users:update'),
-    validateBody(updateUserSchema, { partial: true }),
-    c.update,
-  );
+router.patch('/:id', requirePermission('users:update'), validateBody(updateUserSchema), c.update);
 
   router.patch(
     '/:id/role',

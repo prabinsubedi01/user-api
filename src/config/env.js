@@ -1,40 +1,28 @@
-
-// Central place for configuration.
-// Every other file imports config instead of reading process.env.
+// Central place for configuration. Every other file imports `config` instead of reading process.env.
 
 const toInt = (value, fallback) => {
   const n = Number.parseInt(value, 10);
   return Number.isNaN(n) ? fallback : n;
 };
 
-// Validate JWT secret
+// Fail fast: never start with a missing or weak signing secret.
 const jwtSecret = process.env.JWT_SECRET ?? '';
-
 if (jwtSecret.length < 32) {
-  throw new Error(
-    'JWT_SECRET must be set and at least 32 characters long (see .env.example)'
-  );
+  throw new Error('JWT_SECRET must be set and at least 32 characters long (see .env.example)');
 }
 
 export const config = Object.freeze({
   env: process.env.NODE_ENV ?? 'development',
   isProduction: process.env.NODE_ENV === 'production',
   isTest: process.env.NODE_ENV === 'test',
-
   port: toInt(process.env.PORT, 3000),
   host: process.env.HOST ?? '127.0.0.1',
   bodyLimit: process.env.BODY_LIMIT ?? '100kb',
 
   auth: {
     jwtSecret,
-    accessTokenTtlSeconds: toInt(
-      process.env.ACCESS_TOKEN_TTL_SECONDS,
-      15 * 60
-    ),
-    refreshTokenTtlDays: toInt(
-      process.env.REFRESH_TOKEN_TTL_DAYS,
-      7
-    ),
+    accessTokenTtlSeconds: toInt(process.env.ACCESS_TOKEN_TTL_SECONDS, 15 * 60),
+    refreshTokenTtlDays: toInt(process.env.REFRESH_TOKEN_TTL_DAYS, 7),
     issuer: 'users-api',
     audience: 'users-api',
   },
@@ -44,8 +32,7 @@ export const config = Object.freeze({
     password: process.env.ADMIN_PASSWORD,
   },
 
-
-  // File upload configuration
+  // New in 2.4: file uploads
   uploads: {
     driver: process.env.STORAGE_DRIVER ?? 'local',
     localDir: process.env.UPLOADS_DIR ?? 'uploads',
@@ -53,7 +40,6 @@ export const config = Object.freeze({
     maxBytes: toInt(process.env.UPLOAD_MAX_BYTES, 5 * 1024 * 1024),
   },
 
-  // S3 cloud storage configuration
   s3: {
     region: process.env.S3_REGION ?? 'us-east-1',
     bucket: process.env.S3_BUCKET,
@@ -63,13 +49,25 @@ export const config = Object.freeze({
     secretAccessKey: process.env.S3_SECRET_ACCESS_KEY,
   },
 
+  // New in 2.5: security
+  security: {
+    corsOrigins: (process.env.CORS_ORIGINS ?? 'http://localhost:5173')
+      .split(',')
+      .map((origin) => origin.trim())
+      .filter(Boolean),
+    apiRateLimit: {
+      windowMs: 15 * 60 * 1000,
+      limit: toInt(process.env.RATE_LIMIT_MAX, 300),
+    },
+    authRateLimit: {
+      windowMs: 15 * 60 * 1000,
+      limit: toInt(process.env.AUTH_RATE_LIMIT_MAX, 5),
+    },
+  },
 
   github: {
     clientId: process.env.GITHUB_CLIENT_ID,
     clientSecret: process.env.GITHUB_CLIENT_SECRET,
-    callbackUrl:
-      process.env.GITHUB_CALLBACK_URL ??
-      'http://localhost:3000/api/v1/auth/github/callback',
+    callbackUrl: process.env.GITHUB_CALLBACK_URL ?? 'http://localhost:3000/api/v1/auth/github/callback',
   },
 });
-
