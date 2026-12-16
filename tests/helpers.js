@@ -1,4 +1,4 @@
-
+import { InMemoryRepository } from '../src/repositories/in-memory.repository.js';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
 import { createContainer } from '../src/container.js';
@@ -30,11 +30,12 @@ export const RAM = {
 
 // A fresh app + empty store for every test, with one admin already created.
 export async function buildTestApp(overrides = {}) {
-  const container = createContainer({
-    hashPassword: fakeHash,
-    verifyPassword: fakeVerify,
-    ...overrides,
-  });
+const container = createContainer({
+  usersRepository: new InMemoryRepository(),
+  hashPassword: fakeHash,
+  verifyPassword: fakeVerify,
+  ...overrides,
+});
 
   const admin = await container.usersService.create(ADMIN, { role: 'admin' });
 
