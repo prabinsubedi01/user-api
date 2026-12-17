@@ -64,12 +64,23 @@ describe('requirePermission (ABAC middleware)', () => {
 });
 
 describe('authenticate middleware', () => {
-  const tokenService = {
-    verifyAccessToken: vi.fn((token) => {
-      if (token === 'good') return { id: 's1', role: 'customer' };
-      throw unauthorized('Invalid access token');
-    }),
-  };
+ const tokenService = {
+  redis: {
+    get: vi.fn().mockResolvedValue(null),
+  },
+  verifyAccessToken: vi.fn((token) => {
+    if (token === 'good') {
+      return {
+        id: 's1',
+        role: 'customer',
+        jti: 'test-jti',
+        exp: Math.floor(Date.now() / 1000) + 900,
+      };
+    }
+
+    throw unauthorized('Invalid access token');
+  }),
+};
 
   const authenticate = createAuthenticate(tokenService);
 
@@ -81,12 +92,14 @@ describe('authenticate middleware', () => {
     return { req, res, next };
   };
 
-  it('sets req.user for a valid Bearer token', () => {
-    const { req, next } = run('Bearer good');
-    expect(req.user).toEqual({ id: 's1', role: 'customer' });
-    expect(next).toHaveBeenCalledWith();
-  });
+it('sets req.user for a valid Bearer token', async () => {
+  const { req, next } = run('Bearer good');
 
+  await new Promise((resolve) => setImmediate(resolve));
+
+  expect(req.user).toMatchObject({ id: 's1', role: 'customer' });
+  expect(next).toHaveBeenCalledWith();
+});
   it.each([undefined, '', 'Basic abc', 'Bearer', 'good'])(
     '401 + WWW-Authenticate for %j',
     (header) => {

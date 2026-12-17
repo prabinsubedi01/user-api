@@ -10,28 +10,34 @@ const sha256 = (value) => createHash('sha256').update(value).digest('hex');
  * REFRESH token: random string stored as a hash, so it can be rotated and revoked.
  */
 export class TokenService {
-  constructor(refreshTokensRepository, {
-    jwtSecret,
-    accessTokenTtlSeconds,
-    refreshTokenTtlDays,
-    issuer,
-    audience,
-  }) {
-    this.refreshTokens = refreshTokensRepository;
-    this.secret = jwtSecret;
-    this.accessTokenTtlSeconds = accessTokenTtlSeconds;
-    this.refreshTokenTtlMs = refreshTokenTtlDays * 24 * 60 * 60 * 1000;
-    this.jwtOptions = { issuer, audience };
-  }
+  constructor(refreshTokensRepository, redis, {
+  jwtSecret,
+  accessTokenTtlSeconds,
+  refreshTokenTtlDays,
+  issuer,
+  audience,
+}) {
+  this.refreshTokens = refreshTokensRepository;
+  this.redis = redis;
+  this.secret = jwtSecret;
+  this.accessTokenTtlSeconds = accessTokenTtlSeconds;
+  this.refreshTokenTtlMs = refreshTokenTtlDays * 24 * 60 * 60 * 1000;
+  this.jwtOptions = { issuer, audience };
+}
 
-  signAccessToken(user) {
-    return jwt.sign({ role: user.role }, this.secret, {
+ signAccessToken(user) {
+  return jwt.sign(
+    { role: user.role },
+    this.secret,
+    {
       ...this.jwtOptions,
       subject: user.id,
+      jwtid: randomUUID(),
       algorithm: 'HS256',
       expiresIn: this.accessTokenTtlSeconds,
-    });
-  }
+    },
+  );
+}
 
   verifyAccessToken(token) {
     try {
@@ -40,7 +46,12 @@ export class TokenService {
         algorithms: ['HS256'],
       });
 
-      return { id: payload.sub, role: payload.role };
+return {
+  id: payload.sub,
+  role: payload.role,
+  jti: payload.jti,
+  exp: payload.exp,
+};
     } catch (err) {
       throw unauthorized(
         err.name === 'TokenExpiredError'
@@ -102,4 +113,16 @@ export class TokenService {
   revokeAllForUser(userId) {
     return this.refreshTokens.revokeAllForUser(userId);
   }
+async revokeAccessToken(jti, exp) {
+  const remainingSeconds = exp - Math.floor(Date.now() / 1000);
+
+  if (remainingSeconds > 0) {
+    await this.redis.set(
+      `access:deny:${jti}`,
+      '1',
+      'EX',
+      remainingSeconds,
+    );
+  }
+}
 }

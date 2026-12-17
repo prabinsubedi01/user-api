@@ -49,10 +49,22 @@ export class AuthController {
     this.#sendSession(res, await this.auth.refresh(req.cookies[REFRESH_COOKIE]));
   };
 
-  logout = async (req, res) => {
-    await this.auth.logout(req.cookies[REFRESH_COOKIE]);
-    res.clearCookie(REFRESH_COOKIE, { path: '/api/v1/auth' }).status(204).end();
-  };
+logout = async (req, res) => {
+  await this.auth.logout(req.cookies[REFRESH_COOKIE]);
+
+  const [scheme, token] = (req.get('authorization') ?? '').split(' ');
+
+  if (/^Bearer$/i.test(scheme) && token) {
+    const payload = this.auth.tokens.verifyAccessToken(token);
+
+    await this.auth.tokens.revokeAccessToken(
+      payload.jti,
+      payload.exp,
+    );
+  }
+
+  res.clearCookie(REFRESH_COOKIE, { path: '/api/v1/auth' }).status(204).end();
+};
 
   me = async (req, res) => {
     res.json({ data: await this.users.getById(req.user.id) });
