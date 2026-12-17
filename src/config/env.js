@@ -5,6 +5,12 @@ const toInt = (value, fallback) => {
   return Number.isNaN(n) ? fallback : n;
 };
 
+const required = (name) => {
+  const value = process.env[name];
+  if (!value) throw new Error(`${name} must be set`);
+  return value;
+};
+
 // Fail fast: never start with a missing or weak signing secret.
 const jwtSecret = process.env.JWT_SECRET ?? '';
 if (jwtSecret.length < 32) {
@@ -19,7 +25,7 @@ export const config = Object.freeze({
   host: process.env.HOST ?? '127.0.0.1',
   bodyLimit: process.env.BODY_LIMIT ?? '100kb',
  databaseUrl: process.env.DATABASE_URL,
- redisUrl: process.env.REDIS_URL,
+redisUrl: required('REDIS_URL'),
 
   auth: {
     jwtSecret,

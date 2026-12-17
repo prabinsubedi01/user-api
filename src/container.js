@@ -17,6 +17,7 @@ import { LocalDiskStorage } from './storage/local-disk.storage.js';
 import { S3Storage } from './storage/s3.storage.js';
 import { apiRateLimit, authRateLimit, corsPolicy, securityHeaders, verifyOrigin } from './middleware/security.js';
 import { createPool } from './db/pool.js';
+import { createRedis } from './redis.js';
 
 function createStorage(uploads) {
   if (uploads.driver === 's3') {
@@ -35,11 +36,13 @@ const pool = overrides.pool ?? (
   overrides.usersRepository ? null : createPool()
 );
 
+const redis = overrides.redis ?? createRedis();
+
   const usersRepository =
     overrides.usersRepository ?? new UsersRepository(pool);
 
-  const refreshTokensRepository =
-    overrides.refreshTokensRepository ?? new RefreshTokensRepository();
+ const refreshTokensRepository =
+  overrides.refreshTokensRepository ?? new RefreshTokensRepository(redis);
 
   const usersService =
     overrides.usersService ??
@@ -48,10 +51,10 @@ const pool = overrides.pool ?? (
       verify: overrides.verifyPassword,
     });
 
-  const tokenService = new TokenService(refreshTokensRepository, {
-    ...config.auth,
-    ...overrides.auth,
-  });
+  const tokenService = new TokenService(refreshTokensRepository, redis, {
+  ...config.auth,
+  ...overrides.auth,
+});
 
   const authService = new AuthService(usersService, tokenService);
 
@@ -78,6 +81,7 @@ const security = { ...config.security, ...overrides.security };
 
   return {    
         pool,
+    redis,
     storage,
     uploads,
     avatarService,

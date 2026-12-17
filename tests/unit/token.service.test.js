@@ -1,8 +1,9 @@
 
 import jwt from 'jsonwebtoken';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { RefreshTokensRepository } from '../../src/repositories/refresh-tokens.repository.js';
-import { TokenService } from '../../src/services/token.service.js';
+
+import Redis from 'ioredis-mock';
+import { RefreshTokensRepository } from '../../src/repositories/refresh-tokens.repository.js';import { TokenService } from '../../src/services/token.service.js';
 
 const OPTIONS = {
   jwtSecret: 'unit-test-secret-unit-test-secret-1234',
@@ -18,19 +19,27 @@ describe('TokenService', () => {
   let repo;
   let tokens;
 
-  beforeEach(() => {
-    repo = new RefreshTokensRepository();
-    tokens = new TokenService(repo, OPTIONS);
-  });
+beforeEach(async () => {
+  const redis = new Redis();
+  await redis.flushall();
+
+  repo = new RefreshTokensRepository(redis);
+  tokens = new TokenService(repo, redis, OPTIONS);
+});
 
   describe('access tokens (JWT)', () => {
-    it('round-trips id and role', () => {
-      const token = tokens.signAccessToken(user);
-      expect(tokens.verifyAccessToken(token)).toEqual({
-        id: 'user-1',
-        role: 'customer',
-      });
-    });
+it('round-trips id, role, jti and exp', () => {
+  const token = tokens.signAccessToken(user);
+  const payload = tokens.verifyAccessToken(token);
+
+  expect(payload).toMatchObject({
+    id: 'user-1',
+    role: 'customer',
+  });
+  expect(payload.jti).toBeTruthy();
+  expect(payload.exp).toEqual(expect.any(Number));
+});
+
 
     it('contains sub, role, iss, aud, exp — and nothing secret', () => {
       const payload = jwt.decode(tokens.signAccessToken(user));
@@ -41,9 +50,9 @@ describe('TokenService', () => {
         aud: 'users-api',
       });
       expect(payload.exp - payload.iat).toBe(900);
-      expect(Object.keys(payload).sort()).toEqual([
-        'aud', 'exp', 'iat', 'iss', 'role', 'sub',
-      ]);
+ expect(Object.keys(payload).sort()).toEqual([
+  'aud', 'exp', 'iat', 'iss', 'jti', 'role', 'sub',
+]);
     });
 
     it('rejects a token signed with a different secret', () => {
@@ -111,13 +120,15 @@ describe('TokenService', () => {
   });
 
   describe('refresh tokens', () => {
-    it('stores only a SHA-256 hash, never the token itself', async () => {
-      const { token } = await tokens.issueRefreshToken('user-1');
-      const [row] = await repo.findAll();
+   it('stores only a SHA-256 hash, never the token itself', async () => {
+  const { token } = await tokens.issueRefreshToken('user-1');
+  const { createHash } = await import('node:crypto');
+  const hash = createHash('sha256').update(token).digest('hex');
+  const row = await repo.findByHash(hash);
 
-      expect(row.tokenHash).toMatch(/^[0-9a-f]{64}$/);
-      expect(JSON.stringify(row)).not.toContain(token);
-    });
+  expect(row.tokenHash).toMatch(/^[0-9a-f]{64}$/);
+  expect(JSON.stringify(row)).not.toContain(token);
+});
 
     it('rotation: returns a NEW token and revokes the old one', async () => {
       const first = await tokens.issueRefreshToken('user-1');
@@ -127,9 +138,15 @@ describe('TokenService', () => {
       expect(userId).toBe('user-1');
       expect(second.token).not.toBe(first.token);
 
-      const old = await repo.findById(first.id);
-      expect(old.revokedAt).not.toBeNull();
-      expect(old.replacedBy).toBe(second.id);
+      const { createHash } = await import('node:crypto');
+const oldHash = createHash('sha256')
+  .update(first.token)
+  .digest('hex');
+
+const old = await repo.findByHash(oldHash);
+
+expect(old.revokedAt).not.toBeNull();
+expect(old.replacedBy).toBe(second.id);
     });
 
     it('reuse detection: replaying an old token revokes the whole family', async () => {
@@ -147,24 +164,26 @@ describe('TokenService', () => {
       });
     });
 
-    it('rejects unknown and expired tokens', async () => {
-      await expect(tokens.rotateRefreshToken('made-up')).rejects.toMatchObject({
-        status: 401,
-      });
-      await expect(tokens.rotateRefreshToken(undefined)).rejects.toMatchObject({
-        status: 401,
-      });
+   it('rejects unknown and expired tokens', async () => {
+  await expect(tokens.rotateRefreshToken('made-up')).rejects.toMatchObject({
+    status: 401,
+  });
 
-      const shortLived = new TokenService(repo, {
-        ...OPTIONS,
-        refreshTokenTtlDays: -1,
-      });
-      const { token } = await shortLived.issueRefreshToken('user-1');
+  await expect(tokens.rotateRefreshToken(undefined)).rejects.toMatchObject({
+    status: 401,
+  });
 
-      await expect(shortLived.rotateRefreshToken(token)).rejects.toMatchObject({
-        detail: 'Refresh token expired',
-      });
-    });
+  const shortLived = new TokenService(repo, tokens.redis, {
+    ...OPTIONS,
+    refreshTokenTtlDays: -1,
+  });
+
+  const { token } = await shortLived.issueRefreshToken('user-1');
+
+  await expect(shortLived.rotateRefreshToken(token)).rejects.toMatchObject({
+    detail: 'Refresh token expired',
+  });
+});
 
     it('revokeAllForUser logs out every device', async () => {
       const a = await tokens.issueRefreshToken('user-1');

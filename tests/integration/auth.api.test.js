@@ -166,29 +166,51 @@ describe('Auth API', () => {
     });
   });
 
-  describe('POST /logout', () => {
-    it('204, clears the cookie, and the refresh token stops working', async () => {
-      const register = await request(app)
-        .post(`${AUTH}/register`)
-        .send(SITA);
+ describe('POST /logout', () => {
+  it('204, clears the cookie, and the refresh token stops working', async () => {
+    const register = await request(app)
+      .post(`${AUTH}/register`)
+      .send(SITA);
 
-      const cookie = register.headers['set-cookie'][0].split(';')[0];
+    const cookie = register.headers['set-cookie'][0].split(';')[0];
 
-      const res = await request(app)
-        .post(`${AUTH}/logout`)
-        .set('Cookie', cookie);
+    const res = await request(app)
+      .post(`${AUTH}/logout`)
+      .set('Cookie', cookie);
 
-      expect(res.status).toBe(204);
-      expect(res.headers['set-cookie'][0]).toMatch(/refresh_token=;/);
+    expect(res.status).toBe(204);
+    expect(res.headers['set-cookie'][0]).toMatch(/refresh_token=;/);
 
-      const refresh = await request(app)
-        .post(`${AUTH}/refresh`)
-        .set('Cookie', cookie);
+    const refresh = await request(app)
+      .post(`${AUTH}/refresh`)
+      .set('Cookie', cookie);
 
-      expect(refresh.status).toBe(401);
-    });
+    expect(refresh.status).toBe(401);
   });
 
+  it('revokes the access token after logout', async () => {
+    const register = await request(app)
+      .post(`${AUTH}/register`)
+      .send(SITA);
+
+    const cookie = register.headers['set-cookie'][0].split(';')[0];
+    const accessToken = register.body.data.accessToken;
+
+    const logout = await request(app)
+      .post(`${AUTH}/logout`)
+      .set('Cookie', cookie)
+      .set(bearer(accessToken));
+
+    expect(logout.status).toBe(204);
+
+    const me = await request(app)
+      .get(`${AUTH}/me`)
+      .set(bearer(accessToken));
+
+    expect(me.status).toBe(401);
+    expect(me.body.detail).toMatch(/revoked/i);
+  });
+});
   describe('PATCH /password', () => {
     it('changes the password and logs out every device', async () => {
       const { token, agent } = await registerAs(app, SITA);
