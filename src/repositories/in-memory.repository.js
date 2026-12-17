@@ -15,6 +15,16 @@ export class InMemoryRepository {
     return row ? structuredClone(row) : null;
   }
 
+    async findByEmail(email) {
+    return this.findOne(
+      (row) => row.email?.toLowerCase() === email.toLowerCase(),
+    );
+  }
+
+  async findByGithubId(githubId) {
+    return this.findOne((row) => row.githubId === githubId);
+  }
+
   async findOne(predicate) {
     for (const row of this.#rows.values()) {
       if (predicate(row)) return structuredClone(row);

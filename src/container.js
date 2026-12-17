@@ -16,6 +16,7 @@ import { ImageService } from './services/image.service.js';
 import { LocalDiskStorage } from './storage/local-disk.storage.js';
 import { S3Storage } from './storage/s3.storage.js';
 import { apiRateLimit, authRateLimit, corsPolicy, securityHeaders, verifyOrigin } from './middleware/security.js';
+import { createPool } from './db/pool.js';
 
 function createStorage(uploads) {
   if (uploads.driver === 's3') {
@@ -30,8 +31,12 @@ function createStorage(uploads) {
 
 // Composition root. overrides lets tests swap pieces.
 export function createContainer(overrides = {}) {
+const pool = overrides.pool ?? (
+  overrides.usersRepository ? null : createPool()
+);
+
   const usersRepository =
-    overrides.usersRepository ?? new UsersRepository();
+    overrides.usersRepository ?? new UsersRepository(pool);
 
   const refreshTokensRepository =
     overrides.refreshTokensRepository ?? new RefreshTokensRepository();
@@ -72,6 +77,7 @@ const security = { ...config.security, ...overrides.security };
   );
 
   return {    
+        pool,
     storage,
     uploads,
     avatarService,
