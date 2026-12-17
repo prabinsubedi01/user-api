@@ -1,4 +1,3 @@
-
 import { config } from './config/env.js';
 import { AuthController } from './controllers/auth.controller.js';
 import { UsersController } from './controllers/users.controller.js';
@@ -15,8 +14,14 @@ import { AvatarService } from './services/avatar.service.js';
 import { ImageService } from './services/image.service.js';
 import { LocalDiskStorage } from './storage/local-disk.storage.js';
 import { S3Storage } from './storage/s3.storage.js';
-import { apiRateLimit, authRateLimit, corsPolicy, securityHeaders, verifyOrigin } from './middleware/security.js';
-import { createPool } from './db/pool.js';
+import {
+  apiRateLimit,
+  authRateLimit,
+  corsPolicy,
+  securityHeaders,
+  verifyOrigin,
+} from './middleware/security.js';
+import { createPrisma } from './db/prisma.js';
 import { createRedis } from './redis.js';
 
 function createStorage(uploads) {
@@ -32,17 +37,14 @@ function createStorage(uploads) {
 
 // Composition root. overrides lets tests swap pieces.
 export function createContainer(overrides = {}) {
-const pool = overrides.pool ?? (
-  overrides.usersRepository ? null : createPool()
-);
-
-const redis = overrides.redis ?? createRedis();
+  const prisma = overrides.prisma ?? createPrisma();
+  const redis = overrides.redis ?? createRedis();
 
   const usersRepository =
-    overrides.usersRepository ?? new UsersRepository(pool);
+    overrides.usersRepository ?? new UsersRepository(prisma);
 
- const refreshTokensRepository =
-  overrides.refreshTokensRepository ?? new RefreshTokensRepository(redis);
+  const refreshTokensRepository =
+    overrides.refreshTokensRepository ?? new RefreshTokensRepository(redis);
 
   const usersService =
     overrides.usersService ??
@@ -52,9 +54,9 @@ const redis = overrides.redis ?? createRedis();
     });
 
   const tokenService = new TokenService(refreshTokensRepository, redis, {
-  ...config.auth,
-  ...overrides.auth,
-});
+    ...config.auth,
+    ...overrides.auth,
+  });
 
   const authService = new AuthService(usersService, tokenService);
 
@@ -63,12 +65,12 @@ const redis = overrides.redis ?? createRedis();
     { fetch: overrides.fetch },
   );
 
-    const uploads = {
+  const uploads = {
     ...config.uploads,
     ...overrides.uploads,
   };
 
-const security = { ...config.security, ...overrides.security };
+  const security = { ...config.security, ...overrides.security };
 
   const storage = overrides.storage ?? createStorage(uploads);
 
@@ -79,8 +81,8 @@ const security = { ...config.security, ...overrides.security };
     { maxBytes: uploads.maxBytes },
   );
 
-  return {    
-        pool,
+  return {
+    prisma,
     redis,
     storage,
     uploads,
@@ -103,12 +105,11 @@ const security = { ...config.security, ...overrides.security };
       usersService,
       githubClient,
     ),
-
-security,
-securityHeaders: securityHeaders(),
-corsPolicy: corsPolicy(security.corsOrigins),
-verifyOrigin: verifyOrigin(security.corsOrigins),
-apiRateLimit: apiRateLimit(security.apiRateLimit),
-authRateLimit: authRateLimit(security.authRateLimit),
+    security,
+    securityHeaders: securityHeaders(),
+    corsPolicy: corsPolicy(security.corsOrigins),
+    verifyOrigin: verifyOrigin(security.corsOrigins),
+    apiRateLimit: apiRateLimit(security.apiRateLimit),
+    authRateLimit: authRateLimit(security.authRateLimit),
   };
 }

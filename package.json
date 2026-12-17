@@ -4,15 +4,16 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "vitest run",
-    "dev": "node --env-file-if-exists=.env --watch src/server.js",
-    "start": "node --env-file-if-exists=.env src/server.js",
-    "test:watch": "vitest",
-    "db:up": "docker compose up -d",
-    "db:down": "docker compose stop",
-    "db:migrate": "node --env-file-if-exists=.env src/db/run-migrate.js",
-    "db:psql": "docker compose exec postgres psql -U users -d users_api"
-  },
+  "test": "vitest run",
+  "dev": "node --env-file-if-exists=.env --watch src/server.js",
+  "start": "node --env-file-if-exists=.env src/server.js",
+  "test:watch": "vitest",
+  "db:up": "docker compose up -d",
+  "db:migrate": "prisma migrate deploy",
+  "db:migrate:dev": "prisma migrate dev",
+  "db:studio": "prisma studio",
+  "postinstall": "prisma generate"
+},
   "keywords": [],
   "author": "",
   "license": "ISC",
@@ -20,6 +21,7 @@
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1190.0",
     "@aws-sdk/s3-request-presigner": "^3.1190.0",
+    "@prisma/client": "^6.19.3",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
     "express": "^5.2.1",
@@ -34,6 +36,7 @@
   },
   "devDependencies": {
     "ioredis-mock": "^9.0.0",
+    "prisma": "^6.19.3",
     "supertest": "^7.3.1",
     "vitest": "^5.0.3"
   }
