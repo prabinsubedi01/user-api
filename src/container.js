@@ -130,6 +130,7 @@ export function createContainer(overrides = {}) {
     usersController: new UsersController(
       usersQueryService,
       usersCommandService,
+  eventStore,
     ),
     authController: new AuthController(
       authService,

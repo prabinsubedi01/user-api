@@ -31,6 +31,7 @@ export function createUsersRouter({
   );
 
   router.get('/:id', requirePermission('users:read'), c.getById);
+router.get('/:id/events', requirePermission('users:read'), c.listEvents);
 
 router.patch('/:id', requirePermission('users:update'), validateBody(updateUserSchema), c.update);
 
