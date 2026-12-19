@@ -14,6 +14,10 @@ import { AvatarService } from './services/avatar.service.js';
 import { ImageService } from './services/image.service.js';
 import { LocalDiskStorage } from './storage/local-disk.storage.js';
 import { S3Storage } from './storage/s3.storage.js';
+import { UserCache } from './cache/user-cache.js';
+import { EventStore } from './events/event-store.js';
+import { UsersQueryService } from './cqrs/users-query.service.js';
+import { UsersCommandService } from './cqrs/users-command.service.js';
 import {
   apiRateLimit,
   authRateLimit,
@@ -52,6 +56,26 @@ export function createContainer(overrides = {}) {
       hash: overrides.hashPassword,
       verify: overrides.verifyPassword,
     });
+  const userCache = new UserCache(redis, {
+        ttlSeconds: config.cacheUserTtlSeconds,
+  });
+
+  const eventStore = new EventStore(prisma);
+
+  const usersQueryService = new UsersQueryService(
+    usersRepository,
+    userCache,
+  );
+
+  const usersCommandService = new UsersCommandService(
+    usersRepository,
+    eventStore,
+    userCache,
+    {
+      hash: overrides.hashPassword,
+      verify: overrides.verifyPassword,
+    },
+  );
 
   const tokenService = new TokenService(refreshTokensRepository, redis, {
     ...config.auth,
@@ -95,11 +119,18 @@ export function createContainer(overrides = {}) {
     usersRepository,
     refreshTokensRepository,
     usersService,
+    userCache,
+    eventStore,
+    usersQueryService,
+    usersCommandService,
     tokenService,
     authService,
     githubClient,
     authenticate: createAuthenticate(tokenService),
-    usersController: new UsersController(usersService),
+    usersController: new UsersController(
+      usersQueryService,
+      usersCommandService,
+    ),
     authController: new AuthController(
       authService,
       usersService,
