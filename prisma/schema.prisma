@@ -33,3 +33,16 @@ model User {
   @@index([createdAt(sort: Desc)])
   @@map("users")
 }
+
+  model DomainEvent {
+  id          String   @id @default(uuid()) @db.Uuid
+  type        String
+  aggregateId String   @map("aggregate_id") @db.Uuid
+  payload     Json
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([aggregateId, createdAt])
+  @@index([type, createdAt])
+  @@map("domain_events")
+}
+
