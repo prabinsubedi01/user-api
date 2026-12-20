@@ -24,6 +24,7 @@ export const config = Object.freeze({
   port: toInt(process.env.PORT, 3000),
   host: process.env.HOST ?? '127.0.0.1',
   bodyLimit: process.env.BODY_LIMIT ?? '100kb',
+    cacheUserTtlSeconds: toInt(process.env.CACHE_USER_TTL_SECONDS, 60),
  databaseUrl: process.env.DATABASE_URL,
 redisUrl: required('REDIS_URL'),
 

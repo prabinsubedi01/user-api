@@ -9,28 +9,33 @@ function fakeRes() {
   res.location = vi.fn(() => res);
   res.json = vi.fn(() => res);
   res.end = vi.fn(() => res);
+  res.setHeader = vi.fn(() => res);
 
   return res;
 }
 
 describe('UsersController', () => {
-  let service;
+  let queryService;
+  let commandService;
   let controller;
 
   beforeEach(() => {
-    service = {
+    queryService = {
       list: vi.fn(),
       getById: vi.fn(),
-      create: vi.fn(),
-      update: vi.fn(),
-      remove: vi.fn()
     };
 
-    controller = new UsersController(service);
+    commandService = {
+      create: vi.fn(),
+      update: vi.fn(),
+      remove: vi.fn(),
+    };
+
+    controller = new UsersController(queryService, commandService);
   });
 
   it('create returns 201, Location and the created user', async () => {
-    service.create.mockResolvedValue({
+    commandService.create.mockResolvedValue({
       id: 'u1',
       firstName: 'Sita'
     });
@@ -44,14 +49,12 @@ describe('UsersController', () => {
 
     await controller.create(req, res);
 
-    expect(service.create).toHaveBeenCalledWith({
+    expect(commandService.create).toHaveBeenCalledWith({
       firstName: 'Sita'
     });
 
     expect(res.status).toHaveBeenCalledWith(201);
-    expect(res.location).toHaveBeenCalledWith(
-      '/api/v1/users/u1'
-    );
+    expect(res.location).toHaveBeenCalledWith('/api/v1/users/u1');
 
     expect(res.json).toHaveBeenCalledWith({
       data: { id: 'u1', firstName: 'Sita' }
@@ -59,7 +62,7 @@ describe('UsersController', () => {
   });
 
   it('getById passes the ID to the service', async () => {
-    service.getById.mockResolvedValue({ id: 'u1' });
+    queryService.getById.mockResolvedValue({ id: 'u1' });
 
     const res = fakeRes();
 
@@ -68,7 +71,7 @@ describe('UsersController', () => {
       res
     );
 
-    expect(service.getById).toHaveBeenCalledWith('u1');
+    expect(queryService.getById).toHaveBeenCalledWith('u1');
     expect(res.json).toHaveBeenCalledWith({
       data: { id: 'u1' }
     });
@@ -82,13 +85,13 @@ describe('UsersController', () => {
       res
     );
 
-    expect(service.remove).toHaveBeenCalledWith('u1');
+    expect(commandService.remove).toHaveBeenCalledWith('u1');
     expect(res.status).toHaveBeenCalledWith(204);
     expect(res.end).toHaveBeenCalled();
   });
 
   it('passes service errors to the error handler', async () => {
-    service.getById.mockRejectedValue(
+    queryService.getById.mockRejectedValue(
       Object.assign(new Error('nope'), { status: 404 })
     );
 
@@ -101,7 +104,7 @@ describe('UsersController', () => {
   });
 
   it('keeps this when list is passed as a function', async () => {
-    service.list.mockResolvedValue({
+    queryService.list.mockResolvedValue({
       data: [],
       meta: {
         page: 1,
